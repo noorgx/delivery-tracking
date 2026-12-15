@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.example.delivery"
-    compileSdk = 36
+    compileSdk { version = release(37) { minorApiLevel = 2 } }   // maps-compose 10 needs 37.1+; targetSdk stays 36
     defaultConfig {
         applicationId = "com.example.delivery"
         minSdk = 28
