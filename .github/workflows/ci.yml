@@ -1,0 +1,60 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: server}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "21"}
+      - uses: gradle/actions/setup-gradle@v5
+      - name: API tests (Ktor test host + Testcontainers Postgres)
+        run: ./gradlew test --no-daemon
+
+  android:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: android}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "21"}
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Unit tests (sync engine, HTTP client)
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+      - name: Debug APK (Compose, Room/KSP, WorkManager, location, Maps, FCM compile)
+        run: ./gradlew :app:assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with: {name: driver-app-debug, path: android/app/build/outputs/apk/debug/*.apk, retention-days: 7}
+
+  stack:
+    runs-on: ubuntu-latest
+    needs: server
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build --wait --wait-timeout 240
+      - name: Live board, photo to MinIO, delivery, then location load
+        run: |
+          curl -sf --retry 30 --retry-all-errors --retry-delay 2 localhost:8080/healthz
+          curl -sf localhost:8080/dispatch/ | grep -q "Dispatch board"
+          T=$(curl -sf -X POST localhost:8080/auth/login -H 'content-type: application/json' -d '{"driverId":"drv-amir","pin":"1234"}' | jq -r .token)
+          P=$(cat /proc/sys/kernel/random/uuid)
+          printf '\xff\xd8\xff\xe0proof' > pod.jpg
+          KEY=$(curl -sf -X POST localhost:8080/driver/photos/job-1001/$P -H "Authorization: Bearer $T" -F "file=@pod.jpg;type=image/jpeg" | jq -r .photoKey)
+          NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          curl -sf -X POST localhost:8080/driver/events -H "Authorization: Bearer $T" -H 'content-type: application/json' \
+            -d "[{\"eventId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"jobId\":\"job-1001\",\"type\":\"picked_up\",\"at\":\"$NOW\"},{\"eventId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"jobId\":\"job-1001\",\"type\":\"delivered\",\"at\":\"$NOW\",\"photoKey\":\"$KEY\"}]" | tee r.json
+          test "$(jq -r '[.[].result] | join(",")' r.json)" = "applied,applied"
+          docker run --rm --network host -v "$PWD/loadtest:/s" -e RATE=50 -e DURATION=45s grafana/k6:1.4.2 run --quiet /s/locations.js
+      - if: failure()
+        run: docker compose logs --tail 100 server

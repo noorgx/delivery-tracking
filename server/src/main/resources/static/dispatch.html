@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dispatch board</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.8.3/dist/css/tabler.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+  <style>#map { height: calc(100vh - 140px); border-radius: 6px; } .legend-dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:4px; }</style>
+</head>
+<body>
+<div class="page">
+  <header class="navbar navbar-expand-md d-print-none"><div class="container-fluid">
+    <span class="navbar-brand">Dispatch board</span>
+    <div class="ms-auto d-flex gap-3 align-items-center small">
+      <span><span class="legend-dot" style="background:#1F6FB2"></span>assigned</span><span><span class="legend-dot" style="background:#E8590C"></span>picked up</span>
+      <span><span class="legend-dot" style="background:#2B8A3E"></span>delivered</span><span><span class="legend-dot" style="background:#C92A2A"></span>failed</span>
+      <span class="badge" id="conn">connecting</span>
+    </div>
+  </div></header>
+  <div class="container-fluid py-3"><div class="row g-3">
+    <div class="col-lg-9"><div id="map"></div></div>
+    <div class="col-lg-3">
+      <div class="card mb-3"><div class="card-header"><h3 class="card-title">Drivers</h3></div><div class="list-group list-group-flush" id="drivers"></div></div>
+      <div class="card"><div class="card-header"><h3 class="card-title">Jobs</h3></div><div class="list-group list-group-flush" id="jobs" style="max-height:45vh;overflow:auto"></div></div>
+    </div>
+  </div></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const token = new URLSearchParams(location.search).get("token") || "dispatch-local-only";
+const map = L.map("map").setView([53.48, -2.25], 13);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"}).addTo(map);
+const COLOR = {assigned: "#1F6FB2", picked_up: "#E8590C", delivered: "#2B8A3E", failed: "#C92A2A"};
+const drivers = {}, jobs = {}, trails = {};
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const ago = (iso) => { const s = Math.round((Date.now() - new Date(iso)) / 1000); return s < 60 ? `${s}s ago` : `${Math.round(s / 60)} min ago`; };
+
+function drawDriver(p) {
+  const d = drivers[p.driverId] || (drivers[p.driverId] = {marker: L.marker([p.lat, p.lon]).addTo(map)});
+  d.data = p;
+  d.marker.setLatLng([p.lat, p.lon]).bindTooltip(`${esc(p.name)} · ${ago(p.at)}`, {permanent: true, direction: "top", offset: [-15, -10]});
+  (trails[p.driverId] || (trails[p.driverId] = L.polyline([], {color: "#495057", weight: 3, opacity: 0.6}).addTo(map))).addLatLng([p.lat, p.lon]);
+  document.getElementById("drivers").innerHTML = Object.values(drivers).map(({data}) =>
+    `<div class="list-group-item"><strong>${esc(data.name)}</strong><div class="text-secondary small">${data.lat.toFixed(4)}, ${data.lon.toFixed(4)} · ${ago(data.at)}${data.speedMps ? ` · ${(data.speedMps * 3.6).toFixed(0)} km/h` : ""}</div></div>`).join("");
+}
+function drawJob(j) {
+  const prev = jobs[j.jobId] || {};
+  const merged = {...prev, ...j};
+  if (!merged.marker && merged.lat) merged.marker = L.circleMarker([merged.lat, merged.lon], {radius: 9, weight: 2}).addTo(map);
+  merged.marker?.setStyle({color: COLOR[merged.status], fillColor: COLOR[merged.status], fillOpacity: 0.7}).bindPopup(`${esc(merged.customer || merged.jobId)}<br>${esc(merged.status)}`);
+  jobs[j.jobId] = merged;
+  document.getElementById("jobs").innerHTML = Object.values(jobs).sort((a, b) => a.jobId.localeCompare(b.jobId)).map((x) =>
+    `<div class="list-group-item d-flex justify-content-between"><span>${esc(x.customer || x.jobId)}<div class="text-secondary small">${esc(x.driverId)}</div></span>
+     <span class="badge" style="background:${COLOR[x.status]};color:#fff">${esc(x.status.replace("_", " "))}</span></div>`).join("");
+}
+fetch(`/dispatch/state?token=${encodeURIComponent(token)}`).then((r) => r.json()).then((s) => { s.positions.forEach(drawDriver); s.jobs.forEach(drawJob); });
+function connect() {
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/dispatch/live?token=${encodeURIComponent(token)}`);
+  const conn = document.getElementById("conn");
+  ws.onopen = () => { conn.textContent = "live"; conn.className = "badge bg-green-lt"; };
+  ws.onclose = () => { conn.textContent = "reconnecting"; conn.className = "badge bg-yellow-lt"; setTimeout(connect, 2000); };
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); m.type === "position" ? drawDriver(m.data) : drawJob(m.data); };
+}
+connect();
+</script>
+</body>
+</html>
