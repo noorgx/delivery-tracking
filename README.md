@@ -10,6 +10,19 @@ Showcase project. Android driver app + Ktor server + live dispatch board. Built 
 - Location every 10 s or 25 m while on shift (foreground service), sent in batches.
 - Dispatcher assigns jobs (driver gets an FCM push) and watches drivers move live (WebSocket, Leaflet + OSM).
 
+## Screenshots
+Dispatch board during `scripts/demo_shift.py`; driver app screens rendered by `ScreensTest` (Robolectric + Roborazzi, sample data).
+
+![Dispatch board](docs/screenshots/01-dispatch-board-live.png)
+**Dispatch board, live:** two drivers moving over WebSocket, jobs delivered, picked up and assigned.
+
+| Sign-in | Jobs, offline | Job: photo required | Job: ready to deliver | Job: assigned |
+|---|---|---|---|---|
+| ![Sign-in](docs/screenshots/android-01-sign-in.png) | ![Jobs](docs/screenshots/android-02-jobs-offline.png) | ![Photo](docs/screenshots/android-03-job-photo-required.png) | ![Ready](docs/screenshots/android-04-job-ready.png) | ![Assigned](docs/screenshots/android-05-job-assigned.png) |
+
+The jobs screen shows 1 event waiting to send and 42 locations queued; "Delivered" stays disabled until a proof-of-delivery
+photo exists. The map slot is a placeholder in tests (Google Maps needs Play services and a key).
+
 ## Offline rules (tested)
 | Case | Result |
 |---|---|
