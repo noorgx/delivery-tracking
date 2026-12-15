@@ -112,18 +112,36 @@ fun JobsScreen(onOpen: (String) -> Unit) {
     val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         if (granted[Manifest.permission.ACCESS_FINE_LOCATION] == true) ctx.startForegroundService(Intent(ctx, LocationService::class.java))
     }
+    JobsContent(
+        jobs = jobs,
+        toSend = unsent.count { it.state == "pending" },
+        pings = pings,
+        rejected = unsent.filter { it.state == "failed" }.map { "${it.type} ${it.jobId}: ${it.error}" },
+        onShift = { perms.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.POST_NOTIFICATIONS)) },
+        onOpen = onOpen,
+    )
+}
+
+/** The jobs list from plain values, so it renders the same in the app, in previews and in screenshot tests. */
+@Composable
+fun JobsContent(
+    jobs: List<JobEntity>,
+    toSend: Int,
+    pings: Int,
+    rejected: List<String>,
+    onShift: () -> Unit,
+    onOpen: (String) -> Unit,
+    map: @Composable () -> Unit = { JobsMap(jobs) },
+) {
     Scaffold { pad ->
         Column(Modifier.padding(pad).padding(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip({}, { Text("${unsent.count { it.state == "pending" }} to send") })
+                AssistChip({}, { Text("$toSend to send") })
                 AssistChip({}, { Text("$pings locations queued") })
-                OutlinedButton({ perms.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.POST_NOTIFICATIONS)) }) { Text("On shift") }
+                OutlinedButton(onShift) { Text("On shift") }
             }
-            val cam = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(LatLng(53.48, -2.24), 12f) }
-            GoogleMap(Modifier.fillMaxWidth().height(220.dp), cameraPositionState = cam) {
-                jobs.forEach { Marker(state = MarkerState(LatLng(it.lat, it.lon)), title = it.customer, snippet = it.status) }
-            }
-            unsent.filter { it.state == "failed" }.forEach { Text("Not accepted: ${it.type} ${it.jobId}: ${it.error}", color = MaterialTheme.colorScheme.error) }
+            map()
+            rejected.forEach { Text("Not accepted: $it", color = MaterialTheme.colorScheme.error) }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                 items(jobs, key = { it.id }) { j -> JobCard(j) { onOpen(j.id) } }
             }
@@ -132,12 +150,29 @@ fun JobsScreen(onOpen: (String) -> Unit) {
 }
 
 @Composable
+fun JobsMap(jobs: List<JobEntity>) {
+    val cam = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(LatLng(53.48, -2.24), 12f) }
+    GoogleMap(Modifier.fillMaxWidth().height(220.dp), cameraPositionState = cam) {
+        jobs.forEach { Marker(state = MarkerState(LatLng(it.lat, it.lon)), title = it.customer, snippet = it.status) }
+    }
+}
+
+@Composable
 fun JobCard(j: JobEntity, onClick: () -> Unit) = Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(12.dp)) {
         Text(j.customer, style = MaterialTheme.typography.titleMedium)
         Text(j.address, style = MaterialTheme.typography.bodySmall)
-        Text(j.localStatus?.let { "$it (sending)" } ?: j.status, style = MaterialTheme.typography.labelMedium)
+        Text(j.localStatus?.let { "${statusLabel(it)} (sending)" } ?: statusLabel(j.status), style = MaterialTheme.typography.labelMedium)
     }
+}
+
+/** What a driver reads for a job status code. */
+fun statusLabel(status: String) = when (status) {
+    "assigned" -> "Assigned"
+    "picked_up" -> "Picked up"
+    "delivered" -> "Delivered"
+    "failed" -> "Not delivered"
+    else -> status
 }
 
 @Composable
@@ -160,22 +195,45 @@ fun JobScreen(id: String, onBack: () -> Unit) {
         onBack()
     }
     val j = job ?: return
+    JobContent(
+        job = j, hasPhoto = photo != null,
+        onNavigate = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=${j.lat},${j.lon}"))) },
+        onPickedUp = { record("picked_up") },
+        onPhoto = {
+            target = File(pending, "capture.jpg")
+            camera.launch(FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", target!!))
+        },
+        onDelivered = { record("delivered") },
+        onFailed = { record("failed", "customer not available") },
+        onBack = onBack,
+    )
+}
+
+/** One job and the next allowed step: picked up, then delivered (photo required) or could not deliver. */
+@Composable
+fun JobContent(
+    job: JobEntity,
+    hasPhoto: Boolean,
+    onNavigate: () -> Unit,
+    onPickedUp: () -> Unit,
+    onPhoto: () -> Unit,
+    onDelivered: () -> Unit,
+    onFailed: () -> Unit,
+    onBack: () -> Unit,
+) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(j.customer, style = MaterialTheme.typography.headlineSmall)
-        Text(j.address)
-        OutlinedButton({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=${j.lat},${j.lon}"))) }) { Text("Navigate") }
+        Text(job.customer, style = MaterialTheme.typography.headlineSmall)
+        Text(job.address)
+        OutlinedButton(onNavigate) { Text("Navigate") }
         Spacer(Modifier.height(8.dp))
-        when (j.localStatus ?: j.status) {
-            "assigned" -> Button({ record("picked_up") }, Modifier.fillMaxWidth()) { Text("Picked up") }
+        when (job.localStatus ?: job.status) {
+            "assigned" -> Button(onPickedUp, Modifier.fillMaxWidth()) { Text("Picked up") }
             "picked_up" -> {
-                OutlinedButton({
-                    target = File(pending, "capture.jpg")
-                    camera.launch(FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", target!!))
-                }, Modifier.fillMaxWidth()) { Text(if (photo == null) "Take proof-of-delivery photo" else "Retake photo") }
-                Button({ record("delivered") }, Modifier.fillMaxWidth(), enabled = photo != null) { Text("Delivered") }
-                OutlinedButton({ record("failed", "customer not available") }, Modifier.fillMaxWidth()) { Text("Could not deliver") }
+                OutlinedButton(onPhoto, Modifier.fillMaxWidth()) { Text(if (hasPhoto) "Retake photo" else "Take proof-of-delivery photo") }
+                Button(onDelivered, Modifier.fillMaxWidth(), enabled = hasPhoto) { Text("Delivered") }
+                OutlinedButton(onFailed, Modifier.fillMaxWidth()) { Text("Could not deliver") }
             }
-            else -> Text("Done: ${j.status}")
+            else -> Text("Done: ${statusLabel(job.status)}")
         }
         OutlinedButton(onBack) { Text("Back") }
     }
