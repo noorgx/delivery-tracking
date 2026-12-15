@@ -1,0 +1,6 @@
+.gradle/
+build/
+*.log
+r.json
+pod.jpg
+.playwright-mcp/
