@@ -1,0 +1,6 @@
+01-dispatch-board-live.png: "Dispatch board, live: two drivers moving over WebSocket, jobs delivered, picked up and assigned"
+android-01-sign-in.png: "Driver app: sign-in (ID + PIN)"
+android-02-jobs-offline.png: "Driver app: jobs offline, 1 event waiting to send and 42 locations queued"
+android-03-job-photo-required.png: "Driver app: job, Delivered stays disabled until a proof-of-delivery photo exists"
+android-04-job-ready.png: "Driver app: job ready to deliver"
+android-05-job-assigned.png: "Driver app: job assigned"
