@@ -48,11 +48,25 @@ Screenshots: the dispatch board during `scripts/demo_shift.py`; driver app scree
 ## Screenshots
 
 <!-- gallery:screenshots:start -->
+6 screenshots from local runs (showcase, not client data).
+
+<table>
+<tr><td width="50%" valign="top"><a href="docs/screenshots/01-dispatch-board-live.png"><img src="docs/screenshots/01-dispatch-board-live.png" alt="Dispatch board, live: two drivers moving over WebSocket, jobs delivered, picked up and assigned"></a><br><sub>Dispatch board, live: two drivers moving over WebSocket, jobs delivered, picked up and assigned</sub></td><td width="50%" valign="top"><a href="docs/screenshots/android-01-sign-in.png"><img src="docs/screenshots/android-01-sign-in.png" alt="Driver app: sign-in (ID + PIN)"></a><br><sub>Driver app: sign-in (ID + PIN)</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/screenshots/android-02-jobs-offline.png"><img src="docs/screenshots/android-02-jobs-offline.png" alt="Driver app: jobs offline, 1 event waiting to send and 42 locations queued"></a><br><sub>Driver app: jobs offline, 1 event waiting to send and 42 locations queued</sub></td><td width="50%" valign="top"><a href="docs/screenshots/android-03-job-photo-required.png"><img src="docs/screenshots/android-03-job-photo-required.png" alt="Driver app: job, Delivered stays disabled until a proof-of-delivery photo exists"></a><br><sub>Driver app: job, Delivered stays disabled until a proof-of-delivery photo exists</sub></td></tr>
+<tr><td width="50%" valign="top"><a href="docs/screenshots/android-04-job-ready.png"><img src="docs/screenshots/android-04-job-ready.png" alt="Driver app: job ready to deliver"></a><br><sub>Driver app: job ready to deliver</sub></td><td width="50%" valign="top"><a href="docs/screenshots/android-05-job-assigned.png"><img src="docs/screenshots/android-05-job-assigned.png" alt="Driver app: job assigned"></a><br><sub>Driver app: job assigned</sub></td></tr>
+</table>
 <!-- gallery:screenshots:end -->
 
 ## Architecture
 
 <!-- gallery:architecture:start -->
+Nine draw.io diagrams; source in `docs/diagrams/architecture.drawio`. Click for full size.
+
+<table>
+<tr><td width="33%" valign="top"><a href="docs/diagrams/1-context.png"><img src="docs/diagrams/1-context.png" alt="1. System context"></a><br><sub>1. System context</sub></td><td width="33%" valign="top"><a href="docs/diagrams/2-containers.png"><img src="docs/diagrams/2-containers.png" alt="2. Containers"></a><br><sub>2. Containers</sub></td><td width="33%" valign="top"><a href="docs/diagrams/3-deployment.png"><img src="docs/diagrams/3-deployment.png" alt="3. Deployment"></a><br><sub>3. Deployment</sub></td></tr>
+<tr><td width="33%" valign="top"><a href="docs/diagrams/4-data-flow.png"><img src="docs/diagrams/4-data-flow.png" alt="4. Data flow"></a><br><sub>4. Data flow</sub></td><td width="33%" valign="top"><a href="docs/diagrams/5-sequence.png"><img src="docs/diagrams/5-sequence.png" alt="5. Sequence"></a><br><sub>5. Sequence</sub></td><td width="33%" valign="top"><a href="docs/diagrams/6-use-cases.png"><img src="docs/diagrams/6-use-cases.png" alt="6. Use cases"></a><br><sub>6. Use cases</sub></td></tr>
+<tr><td width="33%" valign="top"><a href="docs/diagrams/7-modules.png"><img src="docs/diagrams/7-modules.png" alt="7. Modules"></a><br><sub>7. Modules</sub></td><td width="33%" valign="top"><a href="docs/diagrams/8-data-model.png"><img src="docs/diagrams/8-data-model.png" alt="8. ERD"></a><br><sub>8. ERD</sub></td><td width="33%" valign="top"><a href="docs/diagrams/9-state-machines.png"><img src="docs/diagrams/9-state-machines.png" alt="9. State machine"></a><br><sub>9. State machine</sub></td></tr>
+</table>
 <!-- gallery:architecture:end -->
 
 ## Run it
@@ -80,6 +94,11 @@ Production estimate, not deployed:
 ## Decisions
 
 <!-- gallery:decisions:start -->
+- [1. Offline first: Room outbox, WorkManager sync, server-side dedupe](docs/adr/0001-offline-first-outbox.md)
+- [2. Delivery status rules live on the server](docs/adr/0002-status-rules-on-the-server.md)
+- [3. Foreground location, stored first, sent in batches](docs/adr/0003-location-batching.md)
+- [4. Proof-of-delivery photos in object storage; push only wakes the app](docs/adr/0004-photos-and-push.md)
+- [5. Stack: Kotlin end to end, explicit SQL, OpenStreetMap for the board](docs/adr/0005-stack.md)
 <!-- gallery:decisions:end -->
 
 ## Limits
